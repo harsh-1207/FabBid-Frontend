@@ -1,0 +1,94 @@
+<div class="auth-layout">
+  <aside class="auth-side">
+    <div class="brand">
+      <span class="brand-mark">F</span><span>FabBid</span>
+    </div>
+    <div>
+      <h2>Procurement and reverse auctions in one workspace.</h2>
+      <p>
+        Manage requirements, quotations, live bids and orders with your
+        company's account.
+      </p>
+      <div class="auth-steps">
+        <span>Create requirements</span><span>Compare quotations</span
+        ><span>Award and fulfil orders</span>
+      </div>
+    </div>
+  </aside>
+  <main class="auth-main">
+    <section class="auth-card">
+      <div class="mobile-brand brand">
+        <span class="brand-mark">F</span> FabBid
+      </div>
+      <h1>Sign in</h1>
+      <p class="muted">Enter your company account credentials.</p>
+      @if (expired) {
+        <div class="alert warning">
+          Your session expired. Please sign in again.
+        </div>
+      }
+      @if (registered) {
+        <div class="alert good">
+          Company registered. Sign in to complete verification.
+        </div>
+      }
+      <app-state [state]="state"></app-state>
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <label
+          >Email address<input
+            type="email"
+            formControlName="email"
+            autocomplete="email"
+            placeholder="name@company.com"
+        /></label>
+        @if (form.controls.email.touched && form.controls.email.invalid) {
+          <p class="field-error">Enter a valid email address.</p>
+        }
+        <label
+          >Password
+          <div class="input-group">
+            <input
+              [type]="show ? 'text' : 'password'"
+              autocomplete="current-password"
+              formControlName="password"
+            /><button
+              type="button"
+              class="secondary password-icon"
+              [attr.aria-label]="show ? 'Hide password' : 'Show password'"
+              [attr.title]="show ? 'Hide password' : 'Show password'"
+              (click)="show = !show"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z" />
+                <circle cx="12" cy="12" r="3" />
+                @if (show) {
+                  <path d="m3 3 18 18" stroke-width="2.5" />
+                }
+              </svg>
+            </button></div
+        ></label>
+        @if (form.controls.password.touched && form.controls.password.invalid) {
+          <p class="field-error">
+            Enter your password (maximum 72 characters).
+          </p>
+        }
+        <button class="primary full" type="submit" [disabled]="state.saving">
+          {{ state.saving ? "Signing in…" : "Sign in" }}
+        </button>
+      </form>
+      <p class="auth-footer">
+        New company? <a routerLink="/register">Register here</a>
+      </p>
+    </section>
+  </main>
+</div>

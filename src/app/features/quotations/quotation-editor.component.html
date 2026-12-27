@@ -1,0 +1,94 @@
+<a class="back-link" [routerLink]="['/supplier/rfqs', rfqId]">← RFQ</a>
+<div class="page-header">
+  <div>
+    <h1>{{ id ? "Edit quotation" : "Create quotation" }}</h1>
+    <p class="muted">{{ rfq?.title }} · {{ rfq?.rfqNumber }}</p>
+  </div>
+  @if (quote) {
+    <app-status [value]="quote.quotationStatus"></app-status>
+  }
+</div>
+<app-state [state]="state" [retryable]="true" (retry)="reload()"></app-state>
+@if (rfq; as r) {
+  <div class="alert" [class.warning]="!editable">
+    Quotation deadline: {{ r.quotationSubmittionDeadline | date: "medium" }} ·
+    Currency {{ r.currencyCode }}
+    @if (!editable) {
+      — This quotation cannot be edited now.
+    }
+  </div>
+  @if (editable) {
+    <form #quoteForm="ngForm" (ngSubmit)="save()">
+      <section class="card">
+        <h2>Item pricing</h2>
+        @for (l of lines; track l.rfqItemId; let i = $index) {
+          <div class="item-editor">
+            <div class="section-head">
+              <div>
+                <h3>{{ l.itemName }}</h3>
+                <span class="muted">Quantity: {{ l.quantity }}</span>
+              </div>
+              <strong>{{
+                l.quantity * (l.unitPrice || 0) | currency: r.currencyCode
+              }}</strong>
+            </div>
+            <div class="form-grid">
+              <label
+                >Unit price *<input
+                  [name]="'price' + i"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="l.unitPrice"
+                  required /></label
+              ><label
+                >Lead time (days)<input
+                  [name]="'lead' + i"
+                  type="number"
+                  min="0"
+                  step="1"
+                  [(ngModel)]="l.leadTimeDays" /></label
+              ><label class="span-2"
+                >Item remarks<textarea
+                  [name]="'remarks' + i"
+                  rows="2"
+                  [(ngModel)]="l.remarks"
+                ></textarea>
+              </label>
+            </div>
+          </div>
+        }
+        <label
+          >Quotation remarks<textarea
+            name="remarks"
+            [(ngModel)]="remarks"
+            rows="3"
+          ></textarea>
+        </label>
+        <div class="total-bar">
+          <span>Estimated quotation total</span
+          ><strong>{{ total | currency: r.currencyCode }}</strong>
+        </div>
+        <p class="muted">
+          The server calculates the final quotation total when the draft is
+          saved.
+        </p>
+        <div class="actions end">
+          <button
+            class="secondary"
+            [disabled]="quoteForm.invalid || state.saving || !lines.length"
+          >
+            Save draft</button
+          ><button
+            type="button"
+            class="primary"
+            [disabled]="quoteForm.invalid || state.saving || !lines.length"
+            (click)="save(true)"
+          >
+            Submit quotation
+          </button>
+        </div>
+      </section>
+    </form>
+  }
+}

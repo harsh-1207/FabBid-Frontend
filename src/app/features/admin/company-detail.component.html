@@ -1,0 +1,155 @@
+<a routerLink="/admin/companies" class="back-link">← Companies</a>
+<div class="page-header">
+  <div>
+    <h1>{{ company?.companyName || "Company detail" }}</h1>
+    <p class="muted">{{ company?.email }}</p>
+  </div>
+  <button class="secondary" (click)="reload()">Refresh</button>
+</div>
+<app-state [state]="state" [retryable]="true" (retry)="reload()"></app-state>
+@if (company; as c) {
+  <section class="card">
+    <div class="section-head">
+      <h2>Company information</h2>
+      <div class="actions">
+        <app-status [value]="c.verificationStatus"></app-status
+        ><app-status [value]="c.status"></app-status>
+      </div>
+    </div>
+    <dl class="detail-grid">
+      <div>
+        <dt>Company ID</dt>
+        <dd class="mono">{{ c.id }}</dd>
+      </div>
+      <div>
+        <dt>Role</dt>
+        <dd>{{ c.companyRole | label }}</dd>
+      </div>
+      <div>
+        <dt>Industry</dt>
+        <dd>{{ c.industry | label }}</dd>
+      </div>
+      <div>
+        <dt>GST number</dt>
+        <dd>{{ c.gstNumber || "—" }}</dd>
+      </div>
+      <div>
+        <dt>Registration</dt>
+        <dd>{{ c.registrationNumber || "—" }}</dd>
+      </div>
+      <div>
+        <dt>Contact</dt>
+        <dd>{{ c.contactNumber || "—" }}</dd>
+      </div>
+      <div>
+        <dt>Address</dt>
+        <dd>
+          {{ c.addressLine1 || "—" }} {{ c.city || "" }} {{ c.stateName || "" }}
+        </dd>
+      </div>
+      <div>
+        <dt>Joined</dt>
+        <dd>{{ c.createdAt | date: "medium" }}</dd>
+      </div>
+    </dl>
+  </section>
+  @if (c.companyRole !== "ADMIN") {
+    <section class="card">
+      <h2>Verification documents</h2>
+      <div class="document-grid">
+        @for (t of types; track t) {
+          <article class="document-card">
+            <h3>{{ t | label }}</h3>
+            @if (doc(t); as d) {
+              <app-status [value]="d.documentStatus"></app-status>
+              <p>{{ d.fileMetadata?.name || "Document" }}</p>
+              <small class="muted">{{ d.uploadedAt | date: "medium" }}</small>
+              <p>{{ d.reviewRemarks || "" }}</p>
+              <app-document-actions
+                [path]="
+                  '/admin/companies/' + id + '/documents/' + d.id + '/download'
+                "
+                [filename]="d.fileMetadata?.name || 'document'"
+                [disabled]="state.saving"
+              ></app-document-actions>
+              @if (c.verificationStatus === "PENDING") {
+                <label
+                  >Review remarks<textarea
+                    rows="2"
+                    [(ngModel)]="remarks[d.id]"
+                    placeholder="Required when rejecting"
+                  ></textarea>
+                </label>
+                <div class="actions">
+                  <button
+                    class="primary small"
+                    [disabled]="state.saving"
+                    (click)="review(d, 'ACCEPTED')"
+                  >
+                    Accept</button
+                  ><button
+                    class="danger-button small"
+                    [disabled]="state.saving"
+                    (click)="review(d, 'REJECTED')"
+                  >
+                    Reject
+                  </button>
+                </div>
+              }
+            } @else {
+              <p class="muted">Not uploaded</p>
+            }
+          </article>
+        }
+      </div>
+    </section>
+    <section class="card">
+      <h2>Company decision</h2>
+      <label
+        >Decision remarks / reason<textarea
+          [(ngModel)]="decisionReason"
+          rows="2"
+          placeholder="Reason is required for rejection and account status changes"
+        ></textarea>
+      </label>
+      <div class="actions">
+        @if (c.verificationStatus === "PENDING") {
+          <button
+            class="primary"
+            [disabled]="!canApprove || state.saving"
+            (click)="decision('approve')"
+          >
+            Approve company</button
+          ><button
+            class="danger-button"
+            [disabled]="!canReject || state.saving"
+            (click)="decision('reject')"
+          >
+            Reject verification
+          </button>
+        }
+        @if (c.status === "ACTIVE") {
+          <button
+            class="danger-button"
+            [disabled]="state.saving"
+            (click)="decision('deactivate')"
+          >
+            Deactivate account
+          </button>
+        } @else {
+          <button
+            class="primary"
+            [disabled]="state.saving"
+            (click)="decision('activate')"
+          >
+            Activate account
+          </button>
+        }
+      </div>
+    </section>
+  }
+  <section class="card">
+    <h2>Verification history</h2>
+    <app-history [rows]="history"></app-history>
+  </section>
+}

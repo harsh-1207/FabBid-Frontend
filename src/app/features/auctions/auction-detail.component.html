@@ -1,0 +1,407 @@
+<a class="back-link" [routerLink]="session.prefix() + '/auctions'"
+  >← Auctions</a
+>
+<div class="page-header">
+  <div>
+    <h1>{{ auction?.auctionNumber || "Auction room" }}</h1>
+    <p class="muted">
+      {{ rfq?.title }}
+      @if (rfq) {
+        ·
+        <a [routerLink]="[session.prefix(), 'rfqs', rfq.id]">{{
+          rfq.rfqNumber
+        }}</a>
+      }
+    </p>
+  </div>
+  <div class="actions">
+    @if (active) {
+      <span class="connection" [class.online]="connection === 'connected'"
+        ><i></i
+        >{{
+          connection === "connected"
+            ? "Live connection"
+            : connection === "connecting"
+              ? "Connecting…"
+              : "REST polling"
+        }}</span
+      >
+      @if (connection === "disconnected") {
+        <button class="secondary small" (click)="connect()">Reconnect</button>
+      }
+    }
+    <button class="secondary" (click)="reload()">Refresh</button>
+  </div>
+</div>
+<app-state [state]="state" [retryable]="true" (retry)="reload()"></app-state>
+@if (liveError) {
+  <div class="alert warning">{{ liveError }}</div>
+}
+@if (auction; as a) {
+  <section class="auction-banner">
+    <div class="auction-banner-main">
+      <div class="actions">
+        <app-status [value]="a.auctionStatus"></app-status
+        ><span class="muted-light">Reverse auction · {{ a.currencyCode }}</span>
+      </div>
+      <h2>{{ rfq?.title || a.auctionNumber }}</h2>
+      <p>
+        {{ a.startTime | date: "medium" }} — {{ a.endTime | date: "shortTime" }}
+      </p>
+    </div>
+    <div class="auction-clock">
+      @if (active) {
+        <small>{{
+          a.auctionStatus === "SCHEDULED" ? "Starts in" : "Time remaining"
+        }}</small
+        ><strong>{{ countdown }}</strong>
+        @if (timeRemaining === 0) {
+          <small>Awaiting server status update</small>
+        }
+      } @else {
+        <strong>{{ a.auctionStatus | label }}</strong
+        ><small>Server-confirmed status</small>
+      }
+    </div>
+  </section>
+  <div class="auction-stat-grid">
+    <div class="stat-card">
+      <span>Current best amount</span
+      ><strong>{{
+        standing?.bestAmount == null
+          ? "—"
+          : (standing?.bestAmount | currency: a.currencyCode)
+      }}</strong
+      ><small>{{
+        supplier && a.auctionStatus === "SCHEDULED"
+          ? "Visible when auction starts"
+          : "Server-confirmed total"
+      }}</small>
+    </div>
+    <div class="stat-card">
+      <span>Minimum bid decrement</span
+      ><strong>{{ a.minimumDecrement | currency: a.currencyCode }}</strong
+      ><small>Per accepted bid</small>
+    </div>
+    <div class="stat-card">
+      <span>{{ supplier ? "Your current amount" : "Participants" }}</span
+      ><strong>{{
+        supplier
+          ? standing?.ownAmount == null
+            ? "—"
+            : (standing?.ownAmount | currency: a.currencyCode)
+          : (standing?.participantCount ?? participants.length)
+      }}</strong
+      ><small>{{ supplier ? "Your own offer" : "Eligible companies" }}</small>
+    </div>
+    @if (supplier) {
+      <div class="stat-card">
+        <span>Your rank</span><strong>{{ standing?.ownRank ?? "—" }}</strong
+        ><small>Authoritative rank</small>
+      </div>
+    } @else {
+      <div class="stat-card">
+        <span>Valid bids</span><strong>{{ bids.length }}</strong
+        ><small>Recorded bid history</small>
+      </div>
+    }
+  </div>
+  @if (supplier && a.auctionStatus === "LIVE") {
+    <section class="card bid-panel">
+      <div>
+        <h2>Place a bid</h2>
+        <p class="muted">
+          Bid on the full quotation value, not individual items.
+        </p>
+        @if (canJoin) {
+          <p>Join the auction before submitting a bid.</p>
+          <button class="primary" [disabled]="state.saving" (click)="join()">
+            Join live auction
+          </button>
+        } @else if (!canBid) {
+          <p class="muted">Bidding is currently unavailable.</p>
+        }
+      </div>
+      @if (canBid) {
+        <form (ngSubmit)="placeBid()" #bidForm="ngForm">
+          <label
+            >Bid amount ({{ a.currencyCode }})<input
+              name="amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              [max]="maxBid || 0"
+              required
+              [(ngModel)]="amount"
+              [disabled]="bidBusy || !!uncertain"
+          /></label>
+          <p class="muted">
+            Maximum allowed:
+            <strong>{{ maxBid | currency: a.currencyCode }}</strong>
+          </p>
+          <button
+            class="primary full"
+            [disabled]="!validBid || bidBusy || !!uncertain"
+          >
+            {{ bidBusy ? "Waiting for confirmation…" : "Submit bid" }}
+          </button>
+        </form>
+      }
+      @if (uncertain) {
+        <div class="alert warning">
+          <p>
+            Awaiting confirmation of
+            {{ uncertain.amount | currency: a.currencyCode }}.
+          </p>
+          <button class="secondary" [disabled]="bidBusy" (click)="retryBid()">
+            Safely retry same bid
+          </button>
+        </div>
+      }
+      @if (ack) {
+        <div
+          class="alert"
+          [class.good]="ack.accepted"
+          [class.error]="!ack.accepted"
+        >
+          {{
+            ack.accepted
+              ? "Bid accepted: " + (ack.amount | currency: a.currencyCode)
+              : ack.rejectionReason || "Bid rejected."
+          }}
+        </div>
+      }
+    </section>
+  }
+  @if (result; as r) {
+    <section class="card result-card">
+      <div class="section-head">
+        <div>
+          <h2>Auction result</h2>
+          <p class="muted">The winner is determined by the backend.</p>
+        </div>
+        <app-status [value]="a.auctionStatus"></app-status>
+      </div>
+      @if (!r.winnerAvailable) {
+        <div class="alert warning">
+          No eligible winner.
+          @if (buyer) {
+            <a [routerLink]="session.prefix() + '/rfqs/new'"
+              >Create a new RFQ.</a
+            >
+          }
+        </div>
+      } @else {
+        <div class="result-metrics">
+          <div>
+            <span>{{
+              supplier
+                ? r.won
+                  ? "You won"
+                  : "Auction final amount"
+                : "Winning amount"
+            }}</span
+            ><strong>{{ r.finalAmount | currency: a.currencyCode }}</strong>
+          </div>
+          @if (!supplier) {
+            <div>
+              <span>Winner company ID</span
+              ><strong class="mono small-text">{{ r.winnerCompanyId }}</strong>
+            </div>
+            <div>
+              <span>Winning quotation</span
+              ><a
+                [routerLink]="[
+                  session.prefix(),
+                  'quotations',
+                  r.winnerQuotationId,
+                ]"
+                >View quotation</a
+              >
+            </div>
+          } @else {
+            <div>
+              <span>Your result</span
+              ><strong>{{ r.won ? "Winner" : "Not selected" }}</strong>
+            </div>
+          }
+        </div>
+      }
+      @if (buyer && r.winnerAvailable && a.auctionStatus === "CLOSED") {
+        <div class="form-grid">
+          <label>Delivery address<input [(ngModel)]="deliveryAddress" /></label
+          ><label
+            >Expected delivery date<input
+              type="date"
+              [(ngModel)]="deliveryDate"
+          /></label>
+        </div>
+        <button class="primary" [disabled]="state.saving" (click)="finalize()">
+          Finalize and generate purchase order
+        </button>
+      }
+      @if (order; as o) {
+        <div class="alert good">
+          Purchase order {{ o.poNumber }} generated.
+          <a [routerLink]="[session.prefix(), 'orders', o.id]">View order</a>
+        </div>
+      }
+    </section>
+  }
+  <div class="grid two auction-columns">
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Leaderboard</h2>
+          <p class="muted">
+            {{
+              supplier
+                ? "Anonymous ranking and your own offer"
+                : "Supplier rankings and current offers"
+            }}
+          </p>
+        </div>
+        @if (lastUpdated) {
+          <small class="muted"
+            >Updated {{ lastUpdated | date: "HH:mm:ss" }}</small
+          >
+        }
+      </div>
+      <div class="table-wrap">
+        <table class="ranking">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Supplier</th>
+              @if (!supplier) {
+                <th>Original</th>
+              }
+              <th>Current total</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of standing?.content || []; track row.rank) {
+              <tr [class.own-row]="row.own">
+                <td>
+                  <span class="rank" [class.first]="row.rank === 1">{{
+                    row.rank
+                  }}</span>
+                </td>
+                <td>
+                  {{
+                    row.supplier ||
+                      row.supplierName ||
+                      row.supplierCompanyId?.slice(0, 8) ||
+                      "Supplier"
+                  }}
+                  @if (row.own) {
+                    <small>(you)</small>
+                  }
+                </td>
+                @if (!supplier) {
+                  <td>{{ row.originalAmount | currency: a.currencyCode }}</td>
+                }
+                <td class="numeric">
+                  {{ row.amount | currency: a.currencyCode }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="empty">
+                  {{
+                    supplier && a.auctionStatus === "SCHEDULED"
+                      ? "Ranking becomes visible at the start."
+                      : "No ranked quotations yet."
+                  }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <div class="section-head">
+        <h2>{{ supplier ? "My bid history" : "Bid history" }}</h2>
+        <small>{{ bids.length }} bids</small>
+      </div>
+      <div class="bid-scroll">
+        @for (b of bids; track b.id) {
+          <div class="list-row">
+            <div>
+              <strong>{{ b.amount | currency: a.currencyCode }}</strong
+              ><small
+                >{{ b.submittedAt | date: "medium" }}
+                @if (!supplier) {
+                  · {{ b.supplierCompanyId.slice(0, 8) }}…
+                }
+              </small>
+            </div>
+            <span
+              class="badge"
+              [class.success]="b.isValid"
+              [class.danger]="!b.isValid"
+              >{{ b.isValid ? "Accepted" : "Rejected" }}</span
+            >
+          </div>
+        } @empty {
+          <div class="empty compact">No bids recorded.</div>
+        }
+      </div>
+    </section>
+  </div>
+  @if (!supplier) {
+    <section class="card">
+      <h2>Participants</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Supplier</th>
+              <th>Status</th>
+              <th>Enrolled</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of participants; track p.supplierCompanyId) {
+              <tr>
+                <td>{{ p.supplierName || p.supplierCompanyId }}</td>
+                <td><app-status [value]="p.participantStatus"></app-status></td>
+                <td>{{ p.enrolledAt | date: "medium" }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="3" class="empty">No enrolled participants.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+  @if (canEdit) {
+    <section class="card">
+      <h2>Scheduled auction actions</h2>
+      <a
+        class="button secondary"
+        [routerLink]="[session.prefix(), 'auctions', id, 'edit']"
+        >Edit schedule</a
+      ><label
+        >Cancellation reason<textarea
+          [(ngModel)]="cancelReason"
+          rows="2"
+        ></textarea></label
+      ><button
+        class="danger-button"
+        [disabled]="!cancelReason.trim() || state.saving"
+        (click)="cancel()"
+      >
+        Cancel auction
+      </button>
+    </section>
+  }
+  <section class="card">
+    <h2>Status history</h2>
+    <app-history [rows]="history"></app-history>
+  </section>
+}

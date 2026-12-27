@@ -1,0 +1,379 @@
+<a class="back-link" [routerLink]="session.prefix() + '/quotations'"
+  >← Quotations</a
+>
+<div class="page-header">
+  <div>
+    <h1>{{ quote?.quoteNumber || "Quotation detail" }}</h1>
+    <p class="muted">{{ rfq?.title }}</p>
+  </div>
+  <div class="actions">
+    <button class="secondary" (click)="reload()">Refresh</button>
+    @if (auction; as a) {
+      <a
+        class="button primary"
+        [routerLink]="[session.prefix(), 'auctions', a.id]"
+        >Go to auction</a
+      >
+    } @else if (previewAuction) {
+      <a
+        class="button primary"
+        [routerLink]="['/supplier/quotations', id, 'auction']"
+        >Go to auction</a
+      >
+    }
+    @if (quote) {
+      <app-status [value]="quote.quotationStatus"></app-status>
+    }
+  </div>
+</div>
+<app-state [state]="state" [retryable]="true" (retry)="reload()"></app-state>
+@if (quote; as q) {
+  <section class="card">
+    <dl class="detail-grid">
+      <div>
+        <dt>RFQ</dt>
+        <dd>
+          <a [routerLink]="[session.prefix(), 'rfqs', q.rfqId]">{{
+            isAdmin
+              ? rfq?.rfqNumber || q.rfqId
+              : rfq?.title || "RFQ unavailable"
+          }}</a>
+          @if (!isAdmin) {
+            <small class="table-sub">{{ rfq?.rfqNumber || q.rfqId }}</small>
+          }
+        </dd>
+      </div>
+      @if (!supplier) {
+        <div>
+          <dt>Supplier</dt>
+          <dd>
+            @if (buyer) {
+              <strong>{{ profile?.company?.companyName || "Supplier" }}</strong
+              ><br /><button
+                type="button"
+                class="secondary small"
+                (click)="showProfile()"
+              >
+                View supplier profile
+              </button>
+            } @else {
+              <span class="mono">{{ q.supplierCompanyId }}</span>
+            }
+          </dd>
+        </div>
+      }
+      <div>
+        <dt>Submitted</dt>
+        <dd>
+          {{ q.submittedAt ? (q.submittedAt | date: "medium") : "Draft" }}
+        </dd>
+      </div>
+      <div>
+        <dt>Last update</dt>
+        <dd>{{ q.updatedAt | date: "medium" }}</dd>
+      </div>
+      <div>
+        <dt>Quotation deadline</dt>
+        <dd>{{ rfq?.quotationSubmittionDeadline | date: "medium" }}</dd>
+      </div>
+    </dl>
+    @if (q.remarks) {
+      <h3>Remarks</h3>
+      <p>{{ q.remarks }}</p>
+    }
+  </section>
+  <section class="card">
+    <h2>Quoted items</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Quantity</th>
+            <th>Unit price</th>
+            <th>Lead time</th>
+            <th>Remarks</th>
+            <th>Line total</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (i of q.items; track i.id) {
+            <tr>
+              <td>{{ i.itemName }}</td>
+              <td>{{ i.quantity }}</td>
+              <td>{{ i.unitPrice | currency: rfq?.currencyCode || "INR" }}</td>
+              <td>
+                {{ i.leadTimeDays == null ? "—" : i.leadTimeDays + " days" }}
+              </td>
+              <td>{{ i.remarks || "—" }}</td>
+              <td>{{ i.lineTotal | currency: rfq?.currencyCode || "INR" }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="empty">No priced items.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="total-bar">
+      <span>Quotation total</span
+      ><strong>{{ q.total | currency: rfq?.currencyCode || "INR" }}</strong>
+    </div>
+  </section>
+  @if (buyer) {
+    <section class="card">
+      <h2>Supplier rating</h2>
+      @if (ratingError) {
+        <p class="muted">{{ ratingError }}</p>
+      } @else if (rating && rating.count > 0) {
+        <div class="metric-row">
+          <span>Overall rating</span>
+          <div class="stars-display">
+            <app-rating-stars
+              [rating]="rating.averageOverall"
+            ></app-rating-stars
+            ><small>{{ rating.count }} reviews</small>
+          </div>
+        </div>
+        <div class="detail-grid supplier-rating-details">
+          <div class="rating-detail">
+            <span>Product quality</span
+            ><app-rating-stars
+              [rating]="rating.averageProductQuality"
+            ></app-rating-stars>
+          </div>
+          <div class="rating-detail">
+            <span>Delivery timeliness</span
+            ><app-rating-stars
+              [rating]="rating.averageDeliveryTimeliness"
+            ></app-rating-stars>
+          </div>
+          <div class="rating-detail">
+            <span>Communication</span
+            ><app-rating-stars
+              [rating]="rating.averageCommunication"
+            ></app-rating-stars>
+          </div>
+          <div class="rating-detail">
+            <span>Service efficiency</span
+            ><app-rating-stars
+              [rating]="rating.averageServiceEfficiency"
+            ></app-rating-stars>
+          </div>
+        </div>
+      } @else {
+        <p class="muted">Not yet rated.</p>
+      }
+    </section>
+  }
+  <section class="card">
+    <h2>Quotation actions</h2>
+    @if (supplier && editable) {
+      <div class="actions">
+        <a
+          class="button secondary"
+          [routerLink]="['/supplier/quotations', id, 'edit']"
+          >Edit quotation</a
+        ><button
+          class="primary"
+          [disabled]="state.saving || !q.items.length"
+          (click)="action('submit')"
+        >
+          Submit quotation
+        </button>
+      </div>
+    }
+    @if (
+      supplier &&
+      (q.quotationStatus === "SUBMITTED" || q.quotationStatus === "DRAFT") &&
+      open
+    ) {
+      <button
+        class="danger-button"
+        [disabled]="state.saving"
+        (click)="action('withdraw')"
+      >
+        Withdraw
+      </button>
+    }
+    @if (buyer && q.quotationStatus === "SUBMITTED" && beforeStart) {
+      <label
+        >Rejection reason<textarea
+          [(ngModel)]="reason"
+          rows="2"
+        ></textarea></label
+      ><button
+        class="danger-button"
+        [disabled]="state.saving || !reason.trim()"
+        (click)="action('reject')"
+      >
+        Reject quotation
+      </button>
+    }
+    @if (isAdmin && beforeStart) {
+      <label
+        >Reason for status change<textarea
+          [(ngModel)]="reason"
+          rows="2"
+        ></textarea>
+      </label>
+      <div class="actions">
+        @if (q.quotationStatus === "SUBMITTED") {
+          <button
+            class="secondary"
+            [disabled]="state.saving || !reason.trim()"
+            (click)="adminStatus('DRAFT')"
+          >
+            Reject to draft
+          </button>
+        }
+        @if (
+          open &&
+          q.quotationStatus !== "ACCEPTED" &&
+          q.quotationStatus !== "WITHDRAWN"
+        ) {
+          <button
+            class="danger-button"
+            [disabled]="state.saving || !reason.trim()"
+            (click)="adminStatus('WITHDRAWN')"
+          >
+            Withdraw
+          </button>
+        }
+        @if (
+          open &&
+          (q.quotationStatus === "DRAFT" || q.quotationStatus === "WITHDRAWN")
+        ) {
+          <button
+            class="primary"
+            [disabled]="state.saving || !reason.trim()"
+            (click)="adminStatus('SUBMITTED')"
+          >
+            Submit
+          </button>
+        }
+      </div>
+    }
+    @if (auction; as a) {
+      <p>
+        <a [routerLink]="[session.prefix(), 'auctions', a.id]"
+          >View auction {{ a.auctionNumber }}</a
+        >
+      </p>
+    } @else if (previewAuction) {
+      <p>
+        <a [routerLink]="['/supplier/quotations', id, 'auction']"
+          >View auction schedule</a
+        >
+      </p>
+    } @else {
+      <p class="muted">
+        An auction link appears when it is visible to your account.
+      </p>
+    }
+  </section>
+}
+
+@if (profileOpen) {
+  <div class="modal-backdrop" (click)="profileOpen = false">
+    <section
+      class="supplier-dialog card"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Supplier profile"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="section-head">
+        <h2>Supplier profile</h2>
+        <button
+          class="secondary small"
+          type="button"
+          (click)="profileOpen = false"
+          aria-label="Close profile"
+        >
+          ✕
+        </button>
+      </div>
+      @if (profileLoading) {
+        <p class="muted">Loading supplier profile…</p>
+      } @else if (profileError) {
+        <div class="alert error">{{ profileError }}</div>
+      } @else {
+        @if (profile; as s) {
+          <div class="supplier-profile-header">
+            <span class="account-avatar static">{{
+              s.company.companyName.slice(0, 1)
+            }}</span>
+            <div>
+              <h3>{{ s.company.companyName }}</h3>
+              <app-status [value]="s.company.verificationStatus"></app-status>
+            </div>
+          </div>
+          <dl class="detail-grid">
+            <div>
+              <dt>Industry</dt>
+              <dd>{{ s.company.industry | label }}</dd>
+            </div>
+            <div>
+              <dt>Email</dt>
+              <dd>{{ s.company.email || "—" }}</dd>
+            </div>
+            <div>
+              <dt>Contact</dt>
+              <dd>{{ s.company.contactNumber || "—" }}</dd>
+            </div>
+            <div>
+              <dt>Location</dt>
+              <dd>
+                {{ s.company.city || "" }} {{ s.company.stateName || "" }}
+                {{ s.company.country || "" }}
+              </dd>
+            </div>
+            <div>
+              <dt>Website</dt>
+              <dd>{{ s.company.website || "—" }}</dd>
+            </div>
+          </dl>
+          <h3>Average feedback</h3>
+          @if (s.rating.count) {
+            <div class="stars-display">
+              <app-rating-stars
+                [rating]="s.rating.averageOverall"
+              ></app-rating-stars
+              ><small>{{ s.rating.count }} reviews</small>
+            </div>
+            <div class="detail-grid supplier-rating-details">
+              <div class="rating-detail">
+                <span>Product quality</span
+                ><app-rating-stars
+                  [rating]="s.rating.averageProductQuality"
+                ></app-rating-stars>
+              </div>
+              <div class="rating-detail">
+                <span>Delivery timeliness</span
+                ><app-rating-stars
+                  [rating]="s.rating.averageDeliveryTimeliness"
+                ></app-rating-stars>
+              </div>
+              <div class="rating-detail">
+                <span>Communication</span
+                ><app-rating-stars
+                  [rating]="s.rating.averageCommunication"
+                ></app-rating-stars>
+              </div>
+              <div class="rating-detail">
+                <span>Service efficiency</span
+                ><app-rating-stars
+                  [rating]="s.rating.averageServiceEfficiency"
+                ></app-rating-stars>
+              </div>
+            </div>
+          } @else {
+            <p class="muted">No feedback yet.</p>
+          }
+        }
+      }
+    </section>
+  </div>
+}

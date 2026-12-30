@@ -1,0 +1,264 @@
+<a class="back-link" [routerLink]="session.prefix() + '/rfqs'">← RFQs</a>
+<div class="page-header">
+  <div>
+    <h1>{{ rfq?.title || "RFQ details" }}</h1>
+    <p class="muted">{{ rfq?.rfqNumber }}</p>
+  </div>
+  <div class="actions">
+    @if (canEditDeadline) {
+      <button type="button" class="secondary" (click)="startDeadlineEdit()">
+        Edit quotation deadline
+      </button>
+    }
+    <button class="secondary" (click)="reload()">Refresh</button>
+    @if (rfq) {
+      <app-status [value]="rfq.rfqStatus"></app-status>
+    }
+  </div>
+</div>
+<app-state [state]="state" [retryable]="true" (retry)="reload()"></app-state>
+@if (rfq; as r) {
+  <section class="card">
+    <h2>Requirement</h2>
+    <p class="preserve">{{ r.description }}</p>
+    <dl class="detail-grid">
+      <div>
+        <dt>Industry</dt>
+        <dd>{{ r.industry | label }}</dd>
+      </div>
+      <div>
+        <dt>Budget</dt>
+        <dd>
+          {{
+            r.budgetAmount == null
+              ? "—"
+              : (r.budgetAmount | currency: r.currencyCode)
+          }}
+        </dd>
+      </div>
+      <div>
+        <dt>Quotation deadline</dt>
+        <dd>{{ r.quotationSubmittionDeadline | date: "medium" }}</dd>
+      </div>
+      <div>
+        <dt>Expected delivery</dt>
+        <dd>{{ r.expectedDeliveryDate || "—" }}</dd>
+      </div>
+      <div>
+        <dt>Delivery location</dt>
+        <dd>{{ r.deliveryLocation || "—" }}</dd>
+      </div>
+      <div>
+        <dt>Published</dt>
+        <dd>
+          {{
+            r.publishedAt ? (r.publishedAt | date: "medium") : "Not published"
+          }}
+        </dd>
+      </div>
+    </dl>
+    @if (r.termsAndConditions) {
+      <h3>Terms and conditions</h3>
+      <p class="preserve">{{ r.termsAndConditions }}</p>
+    }
+  </section>
+  @if (deadlineEdit && canEditDeadline) {
+    <section class="card">
+      <h2>Edit quotation deadline</h2>
+      <label
+        >New deadline (local time)<input
+          type="datetime-local"
+          [(ngModel)]="deadline"
+      /></label>
+      @if (auction) {
+        <p class="muted">
+          Auction starts {{ auction.startTime | date: "medium" }}. The deadline
+          must be at or before that time.
+        </p>
+      }
+      <div class="actions">
+        <button
+          class="primary"
+          [disabled]="state.saving || !deadline"
+          (click)="saveDeadline()"
+        >
+          Save deadline</button
+        ><button class="secondary" (click)="deadlineEdit = false">
+          Cancel
+        </button>
+      </div>
+    </section>
+  }
+  <div class="grid two">
+    <section class="card">
+      <h2>Quotations</h2>
+      @if (!supplier && !auction) {<p class="locked-panel">Auction needs to be scheduled to view this.</p>} @else {
+      @if (supplier) {
+        @if (quote) {
+          <p>
+            Quotation {{ quote.quoteNumber }}
+            <app-status [value]="quote.quotationStatus"></app-status>
+          </p>
+          <a
+            class="button primary"
+            [routerLink]="[session.prefix(), 'quotations', quote.id]"
+            >View my quotation</a
+          >
+        } @else if (open) {
+          <p>Submit your prices before the quotation deadline.</p>
+          <a
+            class="button primary"
+            [routerLink]="session.prefix() + '/quotations/new'"
+            [queryParams]="{ rfqId: r.id }"
+            >Create quotation</a
+          >
+        } @else {
+          <p class="muted">Quotations are not open.</p>
+        }
+      } @else {
+        <strong class="big-number">{{ count }}</strong>
+        <p class="muted">Visible quotations</p>
+        <a
+          class="button secondary"
+          [routerLink]="[session.prefix(), 'rfqs', r.id, 'quotations']"
+          >View quotations</a
+        >
+      }
+    }
+</section>
+    <section class="card">
+      <h2>Auction</h2>
+      @if(r.rfqStatus === "DRAFT"){<p class="locked-panel">RFQ needs to be submitted before creating an auction.</p>} @else {
+      @if (auction; as a) {
+        <p>
+          {{ a.auctionNumber }}
+          <app-status [value]="a.auctionStatus"></app-status>
+        </p>
+        <p class="muted">
+          {{ a.startTime | date: "medium" }} –
+          {{ a.endTime | date: "shortTime" }}
+        </p>
+        <a
+          class="button primary"
+          [routerLink]="[session.prefix(), 'auctions', a.id]"
+          >Open auction</a
+        >
+      } @else if (buyer && r.rfqStatus === "PUBLISHED") {
+        <p>Schedule a reverse auction to open quotations.</p>
+        <a
+          class="button primary"
+          [routerLink]="session.prefix() + '/auctions/new'"
+          [queryParams]="{ rfqId: r.id }"
+          >Schedule auction</a
+        >
+      } @else {
+        <p class="muted">No visible auction associated with this RFQ.</p>
+      }
+    }
+</section>
+  </div>
+  <section class="card">
+    <h2>RFQ items</h2>
+    @for (item of r.items || []; track item.id) {
+      <div class="item-editor">
+        <div class="section-head">
+          <h3>{{ item.itemName }}</h3>
+          <strong>Qty {{ item.quantity }}</strong>
+        </div>
+        <p>{{ item.description || "" }}</p>
+        @if (item.targetUnitPrice != null) {
+          <p>
+            Target unit price:
+            {{ item.targetUnitPrice | currency: r.currencyCode }}
+          </p>
+        }
+        @if (item.technicalSpecification) {
+          <p class="preserve">{{ item.technicalSpecification }}</p>
+        }
+        <h4>Attachments</h4>
+        @for (d of item.documents || []; track d.id) {
+          <div class="attachment">
+            <span
+              ><strong>{{ d.fileMetadata?.name || "Document" }}</strong
+              ><small>{{ d.documentType | label }}</small></span
+            ><app-document-actions
+              [path]="
+                '/rfqs/' +
+                id +
+                '/items/' +
+                item.id +
+                '/documents/' +
+                d.id +
+                '/download'
+              "
+              [filename]="d.fileMetadata?.name || 'document'"
+              [disabled]="state.saving"
+            ></app-document-actions>
+          </div>
+        } @empty {
+          <p class="muted">No attachments.</p>
+        }
+      </div>
+    } @empty {
+      <div class="empty compact">No items.</div>
+    }
+    <div class="total-bar"><span>Total expected RFQ budget</span><strong>{{ r.budgetAmount == null ? "Not specified" : (r.budgetAmount | currency:r.currencyCode) }}</strong></div>
+  </section>
+  @if (
+    !supplier &&
+    (r.rfqStatus === "DRAFT" ||
+      r.rfqStatus === "PUBLISHED" ||
+      (admin && r.rfqStatus === "OPEN"))
+  ) {
+    <section class="card">
+      <h2>RFQ actions</h2>
+      @if (r.rfqStatus === "DRAFT") {
+        <div class="actions">
+          <a
+            class="button secondary"
+            [routerLink]="[session.prefix(), 'rfqs', id, 'edit']"
+            >Edit draft</a
+          ><button
+            class="primary"
+            (click)="publish()"
+            [disabled]="!publishable || state.saving"
+          >
+            Publish RFQ
+          </button>
+        </div>
+      }
+      <label
+        >Reason for status change<textarea
+          [(ngModel)]="reason"
+          rows="2"
+        ></textarea>
+      </label>
+      <div class="actions">
+        @if (
+          !auction && (r.rfqStatus === "DRAFT" || r.rfqStatus === "PUBLISHED")
+        ) {
+          <button
+            class="danger-button"
+            (click)="status('CANCELLED')"
+            [disabled]="state.saving"
+          >
+            Cancel RFQ
+          </button>
+        }
+        @if (admin && r.rfqStatus === "OPEN" && !open) {
+          <button
+            class="secondary"
+            (click)="status('CLOSED')"
+            [disabled]="state.saving"
+          >
+            Close expired RFQ
+          </button>
+        }
+      </div>
+    </section>
+  }
+  <section class="card">
+    <h2>Status history</h2>
+    <app-history [rows]="history"></app-history>
+  </section>
+}

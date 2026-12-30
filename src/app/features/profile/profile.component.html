@@ -1,0 +1,255 @@
+<div class="page-header">
+  <div>
+    <h1>Company profile</h1>
+    <p class="muted">Manage your company details and verification.</p>
+  </div>
+  <button class="secondary" type="button" (click)="reload()">
+    Refresh status
+  </button>
+</div>
+<app-state [state]="state" [retryable]="true" (retry)="reload()"></app-state>
+@if (company; as c) {
+  <div class="card profile-heading">
+    <div class="large-avatar">{{ c.companyName.slice(0, 1) }}</div>
+    <div class="grow">
+      <h2>{{ c.companyName }}</h2>
+      <p class="muted">
+        {{ c.email }} · {{ c.companyRole | label }} · {{ c.industry | label }}
+      </p>
+    </div>
+    <app-status [value]="c.verificationStatus"></app-status
+    ><app-status [value]="c.status"></app-status>
+  </div>
+  @if (!isAdmin && c.verificationStatus !== "APPROVED") {
+    <div class="alert warning">
+      @switch (c.verificationStatus) {
+        @case ("PENDING") {
+          Documents are under review. Refresh status after the administrator
+          approves your company.
+        }
+        @case ("REJECTED") {
+          Replace rejected documents using the review remarks and submit again.
+        }
+        @default {
+          Upload all required documents and submit for verification to unlock
+          procurement.
+        }
+      }
+    </div>
+  }
+  <div class="grid two unequal">
+    <section class="card">
+      <h2>Company information</h2>
+      <form class="form-grid" #profileForm="ngForm" (ngSubmit)="save()">
+        <label class="span-2"
+          >Company name <span class="required-mark" aria-hidden="true">*</span><input
+            name="companyName"
+            [(ngModel)]="profile.companyName"
+            [disabled]="!legalEditable"
+            required
+            maxlength="200"
+        /></label>
+        <label
+          >Industry <span class="required-mark" aria-hidden="true">*</span><select
+            name="industry"
+            [(ngModel)]="profile.industry"
+            [disabled]="!legalEditable"
+            required
+          >
+            <option value="">Select</option>
+            @for (i of industries; track i) {
+              <option [value]="i">{{ i | label }}</option>
+            }
+          </select></label
+        >
+        <label
+          >GST number <span class="required-mark" aria-hidden="true">*</span><input
+            required
+            name="gst"
+            [(ngModel)]="profile.gstNumber"
+            [disabled]="!legalEditable"
+            maxlength="15"
+        /></label>
+        <label
+          >Registration number <span class="required-mark" aria-hidden="true">*</span><input
+            required
+            name="registration"
+            [(ngModel)]="profile.registrationNumber"
+            [disabled]="!legalEditable"
+        /></label>
+        <label>Email<input [value]="c.email" disabled /></label>
+        <label
+          >Contact number<input
+            name="contact"
+            [(ngModel)]="profile.contactNumber"
+            maxlength="20"
+        /></label>
+        <label
+          >Website<input
+            name="website"
+            [(ngModel)]="profile.website"
+            maxlength="500"
+        /></label>
+        <label class="span-2"
+          >Address line 1<input
+            name="address1"
+            [(ngModel)]="profile.addressLine1"
+        /></label>
+        <label class="span-2"
+          >Address line 2<input
+            name="address2"
+            [(ngModel)]="profile.addressLine2"
+        /></label>
+        <label>City<input name="city" [(ngModel)]="profile.city" /></label
+        ><label
+          >State<input name="state" [(ngModel)]="profile.stateName"
+        /></label>
+        <label
+          >Postal code<input
+            name="postal"
+            [(ngModel)]="profile.postalCode" /></label
+        ><label
+          >Country <span class="required-mark" aria-hidden="true">*</span><input name="country" [(ngModel)]="profile.country" required
+        /></label>
+        @if (!legalEditable) {
+          <p class="muted span-2">
+            Legal identity fields are locked after document upload.
+          </p>
+        }
+        <div class="span-2 actions">
+          <button
+            class="primary"
+            [disabled]="state.saving || profileForm.invalid"
+          >
+            Save profile
+          </button>
+        </div>
+      </form>
+    </section>
+    <section class="card align-start">
+      <h2>Security</h2><button type="button" class="secondary" (click)="passwordOpen=true">Change password</button>
+      @if(passwordOpen){<div class="fab-modal"><section class="card"><div class="section-head"><h2>Change password</h2><button type="button" (click)="passwordOpen=false">Close</button></div>
+      <form (ngSubmit)="changePassword()" #pw="ngForm">
+        <label
+          >Current password <span class="required-mark" aria-hidden="true">*</span><input
+            type="password"
+            name="current"
+            required
+            [(ngModel)]="password.currentPassword"
+            autocomplete="current-password"
+        /></label>
+        <label
+          >New password <span class="required-mark" aria-hidden="true">*</span><input
+            type="password"
+            name="new"
+            required
+            minlength="12"
+            maxlength="72"
+            [(ngModel)]="password.newPassword"
+            autocomplete="new-password"
+        /></label>
+        <label
+          >Confirm password <span class="required-mark" aria-hidden="true">*</span><input
+            type="password"
+            name="confirm"
+            required
+            [(ngModel)]="password.confirm"
+            autocomplete="new-password"
+        /></label>
+        <p [class.field-error]="password.newPassword && !passwordValid(password.newPassword)" class="password-hint">Atleast 12 characters, atleast 1 special character, atleast 1 numeric</p>
+        @if (password.confirm && password.newPassword !== password.confirm) {
+          <p class="field-error">Passwords must match.</p>
+        }
+        <button
+          class="primary"
+          [disabled]="
+            state.saving ||
+            pw.invalid ||
+            password.newPassword !== password.confirm
+          "
+        >
+          Change password
+        </button>
+      </form></section></div>}
+    </section>
+  </div>
+  @if (!isAdmin) {
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Verification documents</h2>
+          <p class="muted">PDF, PNG or JPEG · maximum 10 MB each</p>
+        </div>
+        <span>{{ docs.length }} / 3 uploaded</span>
+      </div>
+      <div class="document-grid">
+        @for (t of types; track t) {
+          <article class="document-card">
+            <h3>{{ t | label }}</h3>
+            @if (doc(t); as d) {
+              <app-status [value]="d.documentStatus"></app-status>
+              <p class="truncate">
+                {{ d.fileMetadata?.name || "Uploaded document" }}
+              </p>
+              <p class="muted">{{ d.uploadedAt | date: "medium" }}</p>
+              @if (d.reviewRemarks) {
+                <div
+                  class="alert"
+                  [class.error]="d.documentStatus === 'REJECTED'"
+                >
+                  {{ d.reviewRemarks }}
+                </div>
+              }
+              <app-document-actions
+                [path]="'/companies/me/documents/' + d.id + '/download'"
+                [filename]="d.fileMetadata?.name || 'document'"
+                [disabled]="state.saving"
+              ></app-document-actions>
+            } @else {
+              <p class="muted">Not uploaded</p>
+            }
+            @if (canUpload && (!doc(t) || doc(t)?.documentStatus === "REJECTED" || (company?.verificationStatus === "NOT_SUBMITTED" && doc(t)?.documentStatus === "PENDING"))) {
+              <label class="file-label"
+                >{{ doc(t) ? "Replace document" : "Choose document"
+                }}<input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg"
+                  (change)="select(t, $event)" /></label
+              ><button
+                class="secondary small"
+                type="button"
+                (click)="upload(t)"
+                [disabled]="!files[t] || state.saving"
+              >
+                Upload
+              </button>
+            }
+          </article>
+        }
+      </div>
+      <div class="actions end">
+        @if (canUpload) {
+          <button
+            class="primary"
+            type="button"
+            [disabled]="!ready || state.saving"
+            (click)="submit()"
+          >
+            Submit for verification
+          </button>
+        }
+        @if (c.verificationStatus === "APPROVED") {
+          <a
+            class="button primary"
+            [routerLink]="session.prefix() + '/dashboard'"
+            >Go to dashboard</a
+          >
+        }
+      </div>
+    </section>
+    <section class="card">
+      <h2>Verification history</h2>
+      <app-history [rows]="history"></app-history>
+    </section>
+  }
+}

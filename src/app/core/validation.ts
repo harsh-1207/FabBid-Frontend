@@ -1,0 +1,3 @@
+export function validPassword(p:string){return Array.from(p).length>=12 && new TextEncoder().encode(p).length<=72 && /[0-9]/.test(p)&&/[^\p{L}\p{N}\s]/u.test(p);}
+export function validGst(value:string){const s=value.toUpperCase(),chars='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';if(!/^(0[1-9]|[12][0-9]|3[0-8]|97|99)[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s))return false;let sum=0;for(let i=0;i<14;i++){const x=chars.indexOf(s[i])*(i%2===0?1:2);sum+=Math.floor(x/36)+x%36;}return chars[(36-sum%36)%36]===s[14];}
+export function validRegistration(value:string){const s=value.toUpperCase();return /^[A-Z]{3}-[0-9]{4}$/.test(s)||(/^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/.test(s)&&+s.slice(8,12)>=1800&&+s.slice(8,12)<=new Date().getFullYear());}

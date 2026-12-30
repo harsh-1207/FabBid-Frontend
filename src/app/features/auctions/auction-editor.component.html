@@ -1,0 +1,80 @@
+<a class="back-link" [routerLink]="session.prefix() + '/auctions'"
+  >← Auctions</a
+>
+<div class="page-header">
+  <div>
+    <h1>{{ id ? "Edit auction schedule" : "Schedule reverse auction" }}</h1>
+    <p class="muted">Scheduling a published RFQ opens quotation submission.</p>
+  </div>
+</div>
+<app-state [state]="state" [retryable]="true" (retry)="reload()"></app-state>
+@if (editable) {
+  <section class="card narrow centered-form">
+    <form #schedule="ngForm" (ngSubmit)="save()">
+      @if (!id) {
+        <label
+          >Published RFQ <span class="required-mark" aria-hidden="true">*</span><select
+            name="rfq"
+            [(ngModel)]="rfqId"
+            (change)="selected()"
+            required
+          >
+            <option value="">Select a published RFQ</option>
+            @for (r of rfqs; track r.id) {
+              <option [value]="r.id">{{ r.rfqNumber }} — {{ r.title }}</option>
+            }
+          </select></label
+        >
+        @if (rfqs.length === 0 && !state.loading) {
+          <div class="alert warning">
+            No published RFQs.
+            <a [routerLink]="session.prefix() + '/rfqs'"
+              >Publish an RFQ first.</a
+            >
+          </div>
+        }
+      }
+      @if (rfq; as r) {
+        <div class="inset">
+          <strong>{{ r.title }}</strong>
+          <p>{{ r.rfqNumber }} · {{ r.currencyCode }}</p>
+          <p>
+            Quotation deadline:
+            {{ r.quotationSubmittionDeadline | date: "medium" }}
+          </p>
+        </div>
+      }
+      <div class="form-grid">
+        <label
+          >Start time (local time) <span class="required-mark" aria-hidden="true">*</span><input
+            name="start"
+            type="datetime-local" [min]="minStart"
+            required
+            [(ngModel)]="form.startTime" /></label
+        ><label
+          >End time (local time) <span class="required-mark" aria-hidden="true">*</span><input
+            name="end" [min]="minEnd" [max]="maxEnd"
+            type="datetime-local"
+            required
+            [(ngModel)]="form.endTime" /></label
+        >
+      </div>
+      <div class="alert">
+        The auction begins at its scheduled time. Bids must reduce the current
+        best price by 0.5% to 5%. The server determines the
+        winner.
+      </div>
+      <button
+        class="primary"
+        [disabled]="schedule.invalid || state.saving || !rfq"
+      >
+        {{ id ? "Save schedule" : "Schedule auction" }}
+      </button>
+    </form>
+  </section>
+} @else if (auction) {
+  <div class="alert warning">
+    This auction can no longer be edited.
+    <a [routerLink]="[session.prefix(), 'auctions', id]">Return to auction</a>
+  </div>
+}

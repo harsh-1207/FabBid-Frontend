@@ -1,0 +1,72 @@
+<div class="page-header">
+  <div>
+    <h1>Auctions</h1>
+    <p class="muted">
+      {{
+        session.role() === "SUPPLIER"
+          ? "Auctions you are eligible to participate in."
+          : "Upcoming, live and completed reverse auctions."
+      }}
+    </p>
+  </div>
+  <div class="actions">
+    <button class="secondary" (click)="reload()">Refresh</button>
+    @if (session.role() === "BUYER") {
+      <a
+        class="button primary"
+        [routerLink]="session.prefix() + '/auctions/new'"
+        >+ Schedule auction</a
+      >
+    }
+  </div>
+</div>
+<app-state [state]="state" [retryable]="true" (retry)="reload()"></app-state>
+<section class="card">
+  <form class="filters" (ngSubmit)="filter()"><div class="filter-pair"><label>RFQ name<input name="rfqName" [(ngModel)]="rfqName" (ngModelChange)="filter()" placeholder="Search RFQ name" /></label><label>Auction ID<input name="auctionId" [(ngModel)]="auctionId" (ngModelChange)="filter()" placeholder="Auction number or ID" /></label></div><label>Status<select name="status" [(ngModel)]="status" (ngModelChange)="filter()"><option value="">All statuses</option>@for(s of statuses;track s){<option [value]="s">{{s | label}}</option>}</select></label><button type="button" class="secondary" (click)="reset()">Clear</button></form>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Auction</th>
+          <th>Auction ID</th>
+          <th>Status</th>
+          <th>Start time</th>
+          <th>End time</th>
+          
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (a of data?.content || []; track a.id) {
+          <tr>
+            <td>
+              <strong>{{ titles[a.rfqId] || "Loading RFQ…" }}</strong>
+            </td>
+            <td>
+              <strong>{{ a.auctionNumber }}</strong
+              ><small class="table-sub" [title]="a.rfqId"
+                >RFQ {{ a.rfqId.slice(0, 8) }}…</small
+              >
+            </td>
+            <td><app-status [value]="a.auctionStatus"></app-status></td>
+            <td>{{ a.startTime | date: "medium" }}</td>
+            <td>{{ a.endTime | date: "medium" }}</td>
+            
+            <td>
+              <a [routerLink]="[session.prefix(), 'auctions', a.id]">{{
+                a.auctionStatus === "LIVE" ? "Enter live room" : "View"
+              }}</a>
+            </td>
+          </tr>
+        } @empty {
+          @if (!state.loading) {
+            <tr>
+              <td colspan="7" class="empty">No auctions to show.</td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+  <app-pagination [data]="data" (change)="filter($event)"></app-pagination>
+</section>

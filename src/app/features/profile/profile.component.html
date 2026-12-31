@@ -208,7 +208,7 @@
             } @else {
               <p class="muted">Not uploaded</p>
             }
-            @if (canUpload && (!doc(t) || doc(t)?.documentStatus === "REJECTED" || (company?.verificationStatus === "NOT_SUBMITTED" && doc(t)?.documentStatus === "PENDING"))) {
+            @if (canUpload && (!doc(t) || doc(t)?.documentStatus === "REJECTED" || (company.verificationStatus === "NOT_SUBMITTED" && doc(t)?.documentStatus === "PENDING"))) {
               <label class="file-label"
                 >{{ doc(t) ? "Replace document" : "Choose document"
                 }}<input

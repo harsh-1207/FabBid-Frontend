@@ -3,7 +3,7 @@ import { HttpErrorResponse } from "@angular/common/http";
 export function errorText(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0)
-      return "Cannot reach the API gateway. Check that the backend is running on localhost:8080.";
+      return "Cannot reach the API gateway. Check your backend connection and try again.";
     if (error.status === 503 || error.status === 502 || error.status === 504)
       return "A backend service is unavailable. Check Eureka and the service consoles, then retry.";
     if (

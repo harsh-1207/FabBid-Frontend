@@ -3,6 +3,8 @@ import {firstValueFrom} from "rxjs";
 import {environment} from "../../environments/environment";
 import { Injectable, signal,inject } from "@angular/core";
 import { CompanySummary, LoginResponse, Role } from "../models/identity";
+// A fresh login remains usable for the entire one-hour review, with a buffer.
+const IDLE_TIMEOUT_MS = 75 * 60 * 1000;
 interface StoredSession {
   token: string;
   company: CompanySummary;
@@ -18,7 +20,7 @@ export class SessionService {
       const data = JSON.parse(
         sessionStorage.getItem(this.key) || "null",
       ) as StoredSession | null;
-      return data?.token && data.company && (data.expiresAt > Date.now() || !!data.refreshToken) && (data.lastActivity||0)+1800000>Date.now()
+      return data?.token && data.company && (data.expiresAt > Date.now() || !!data.refreshToken) && (data.lastActivity||0)+IDLE_TIMEOUT_MS>Date.now()
         ? data
         : null;
     } catch {
@@ -31,7 +33,7 @@ export class SessionService {
   private lastActivity=Date.now();
   constructor(){this.lastActivity=this.state()?.lastActivity||Date.now();for(const event of ['pointerdown','keydown','touchstart','scroll'])document.addEventListener(event,e=>{if(e.isTrusted)this.activity();},{passive:true});}
   activity(){if(this.state()&&!this.idle()){this.lastActivity=Date.now();const s=this.state()!;if(!s.lastActivity||this.lastActivity-s.lastActivity>5000)this.save({...s,lastActivity:this.lastActivity});}}
-  idle(){return !!this.state()&&Date.now()-this.lastActivity>=1800000;}
+  idle(){return !!this.state()&&Date.now()-this.lastActivity>=IDLE_TIMEOUT_MS;}
   hasSession(){return !!this.state();}
   async ensureAccess(){const s=this.state();if(!s)return;if(this.idle()){await this.revoke();throw Error('Session expired');}if(s.expiresAt-Date.now()>120000)return;if(!s.refreshToken){if(!this.token())throw Error('Session expired');return;}if(!this.renewing){this.renewing=(async()=>{const r=await firstValueFrom(this.raw.post<LoginResponse>(environment.apiUrl+'/auth/refresh',{refreshToken:s.refreshToken}));if(this.state()?.refreshToken===s.refreshToken)this.save({token:r.accessToken,refreshToken:r.refreshToken,company:r.company,expiresAt:Date.now()+r.expiresIn*1000,lastActivity:this.lastActivity});})().finally(()=>this.renewing=undefined);}await this.renewing;}
   async revoke(){const refreshToken=this.state()?.refreshToken;this.clear();if(refreshToken)try{await firstValueFrom(this.raw.post(environment.apiUrl+'/auth/revoke',{refreshToken}));}catch{}}
